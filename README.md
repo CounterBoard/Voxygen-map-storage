@@ -4,7 +4,7 @@ This repository is the **source-image storage** for the Voxygen world map public
 
 It is intentionally separate from both the application backend and the static map-assets deployment:
 
-- `CounterBoard/Voxygen` receives an authenticated upload from the main inspector, streams the original image to this repository's GitHub Release, and stores the Release asset URL and MIME type in D1.
+- `CounterBoard/Voxygen` receives an authenticated upload from the main inspector and streams the original image to this repository's GitHub Release. It then dispatches the map-assets workflow; only after GitHub accepts that dispatch does it persist the Release asset URL and MIME type in D1.
 - `CounterBoard/Voxygen-map-assets` downloads that Release asset, validates it, builds the Deep Zoom preview and WebP tile pyramid, then deploys the generated static files to the `voxygen-map-assets` Cloudflare Worker.
 - The Voxygen frontend reads the versioned manifest, preview and tiles from the map-assets Worker. It does not read source images from this repository directly.
 
@@ -29,7 +29,9 @@ The map-assets workflow accepts only a plain HTTPS Release asset URL from this r
 
 ## Retention
 
-After a new upload has been accepted and the map-processing workflow has been dispatched, the main Worker removes older image assets from the `world-map` Release when they are more than 48 hours old. Recent assets are retained to give queued processing jobs time to download their source image. The current asset is never selected for cleanup.
+After the map-processing workflow dispatch has been accepted by GitHub and the new source URL/MIME metadata has been persisted in D1, the main Worker removes older image assets from the `world-map` Release when they are more than 48 hours old. Recent assets are retained to give queued processing jobs time to download their source image. The current asset is never selected for cleanup.
+
+If dispatch is rejected, the D1 pointer is not updated and the uploaded source asset may remain in the Release. If dispatch is accepted but the following D1 batch fails, the workflow may continue independently; the cleanup stage is not reached. Do not assume the workflow was canceled or manually delete its source asset while it may still be downloading it.
 
 Do not manually delete the active source asset while a map-processing workflow may still need it. Published previews and tiles are stored separately by `Voxygen-map-assets`; deleting an old source Release asset does not delete already-published map versions.
 
